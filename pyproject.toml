@@ -1,0 +1,23 @@
+[project]
+name = "policy-studio"
+version = "0.1.0"
+description = "Write an AI support agent's policy in plain English, test it on simulated customers, see which line broke which conversation."
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "tau2",
+    "anthropic>=1.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "golive-gate>=0.2,<0.3",
+    "pytest>=8",
+]
+
+[tool.uv.sources]
+tau2 = { path = "vendor/tau2-bench", editable = true }
+
+[tool.setuptools]
+packages = ["studio"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"

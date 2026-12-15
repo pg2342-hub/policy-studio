@@ -81,6 +81,21 @@ def ledger_callback(kwargs, response, start_time, end_time) -> None:
         print(f"ledger error: {e}", file=sys.stderr)
 
 
+def patch_policy() -> None:
+    """POLICY_FILE=path runs the agent with that policy text instead of the domain's policy.md.
+
+    tau2 records the policy each simulation ran with, so the studio checks it after every run.
+    """
+    path = os.environ.get("POLICY_FILE")
+    if not path:
+        return
+    import tau2.domains.airline.environment as airline_env
+    import tau2.domains.retail.environment as retail_env
+
+    airline_env.AIRLINE_POLICY_PATH = Path(path)
+    retail_env.RETAIL_POLICY_PATH = Path(path)
+
+
 def main() -> None:
     argv = sys.argv[1:]
     defaults = {
@@ -98,6 +113,7 @@ def main() -> None:
         extra += ["--benchmark", "none"]
 
     patch_nl_judge()
+    patch_policy()
     from tau2.cli import main as tau2_main
     import litellm
 

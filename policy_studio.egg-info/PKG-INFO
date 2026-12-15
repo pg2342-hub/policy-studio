@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: policy-studio
+Version: 0.1.0
+Summary: Write an AI support agent's policy in plain English, test it on simulated customers, see which line broke which conversation.
+Requires-Python: <3.14,>=3.12
+Requires-Dist: tau2
+Requires-Dist: anthropic>=1.0
+Requires-Dist: fastapi>=0.115
+Requires-Dist: uvicorn>=0.30
+Requires-Dist: golive-gate<0.3,>=0.2
+Requires-Dist: pytest>=8
