@@ -13,7 +13,13 @@ Usage: uv run --project vendor/tau2-bench python scripts/run_tau2.py --domain re
 Any tau2 `run` flag passes through. Model flags below are set unless you pass your own.
 """
 import json
+import os
 import sys
+import threading
+import time
+from pathlib import Path
+
+_LOCK = threading.Lock()
 
 AGENT_LLM = "anthropic/claude-opus-5-5"
 USER_LLM = "anthropic/claude-sonnet-5-5"
@@ -43,6 +49,38 @@ def patch_nl_judge() -> None:
     nl.generate = generate
 
 
+PRICES = {  # $/MTok: input, output, cache read, 5-minute cache write
+    "claude-opus-5-5": (4.0, 20.0, 0.40, 5.0),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.20, 2.5),
+}
+LEDGER = Path(__file__).resolve().parent.parent / "runs" / "spend.jsonl"
+
+
+def ledger_callback(kwargs, response, start_time, end_time) -> None:
+    """Append every model call (agent, user simulator, judges) to runs/spend.jsonl."""
+    try:
+        model = str(kwargs.get("model", "")).split("/")[-1]
+        u = response.usage
+        read = getattr(u, "cache_read_input_tokens", 0) or 0
+        write = getattr(u, "cache_creation_input_tokens", 0) or 0
+        plain = (u.prompt_tokens or 0) - read - write
+        p = PRICES.get(model)
+        cost = (plain * p[0] + (u.completion_tokens or 0) * p[1] + read * p[2] + write * p[3]) / 1e6 if p else None
+        row = {"ts": time.time(), "run": os.environ.get("RUN_LABEL", ""), "model": model,
+               "input": plain, "output": u.completion_tokens, "cache_read": read, "cache_write": write,
+               "cost": cost, "latency": (end_time - start_time).total_seconds()}
+        with _LOCK, open(LEDGER, "a") as f:
+            f.write(json.dumps(row) + "\n")
+        cap = os.environ.get("SPEND_CAP")
+        if cap:
+            total = sum((json.loads(l).get("cost") or 0) for l in LEDGER.read_text().splitlines() if l.strip())
+            if total > float(cap):
+                print(f"SPEND CAP ${cap} reached (ledger ${total:.2f}); stopping. Resume with --auto-resume.", file=sys.stderr)
+                os._exit(3)
+    except Exception as e:  # never break a run over bookkeeping
+        print(f"ledger error: {e}", file=sys.stderr)
+
+
 def main() -> None:
     argv = sys.argv[1:]
     defaults = {
@@ -61,6 +99,10 @@ def main() -> None:
 
     patch_nl_judge()
     from tau2.cli import main as tau2_main
+    import litellm
+
+    # tau2's llm_utils resets litellm.success_callback on import, so register after it loads.
+    litellm.success_callback = [*litellm.success_callback, ledger_callback]
 
     sys.argv = ["tau2", "run", *argv, *extra]
     tau2_main()
